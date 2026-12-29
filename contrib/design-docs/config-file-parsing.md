@@ -15,6 +15,25 @@ It will remain in the Git history for future retrieval if necessary.
 Unify (and rework) our config file parsing logic to make the various config files all behave
 the same parsing wise so users can better understand how it works.
 
+## **Implementation Status**
+
+This design is **not complete** as of this revision. The current state in this tree is:
+
+- The shared `go.podman.io/storage/pkg/configfile` package exists in the vendored storage
+  library and provides config path discovery and parsing helpers.
+- Only four non-vendor Go files in the Podman tree import it directly:
+  - `pkg/domain/infra/abi/trust.go` (resolves the `policy.json` path)
+  - `pkg/machine/ocipull/pull.go`
+  - `pkg/machine/wsl/machine.go`
+  - `pkg/machine/e2e/basic_test.go`
+- The main config readers for `containers.conf`, `storage.conf`, `registries.conf`, and
+  `policy.json` still live in vendored libraries (`go.podman.io/common/pkg/config`,
+  `go.podman.io/storage`, `go.podman.io/image/v5`) and are consumed through those
+  libraries. Some vendored code calls `configfile`, but the work of consolidating all
+  config parsing and porting every caller is not complete.
+- Podman-side pieces described below, such as `pkg/trust`'s own `registries.d` path
+  handling, still use their existing logic rather than the shared config lookup.
+
 ## **Objective**
 
 We have several config files such as containers.conf, storage.conf, registries.conf and more that
