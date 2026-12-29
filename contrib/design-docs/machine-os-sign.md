@@ -4,9 +4,31 @@
 
 Podman machine images are not signed. We need to sign them to ensure images pulled from quay.io/podman/machine-os are authentic and haven't been tampered with.
 
+## **Implementation status**
+
+This document describes a target state. Signed-image verification is not
+enforced by default in the current tree:
+
+- The machine image pull path (`pkg/machine/ocipull/pull.go`) reads the host
+  system `policy.json` through `signature.DefaultPolicy`. If no policy file is
+  found, it falls back to an `insecureAcceptAnything` policy that allows all
+  images.
+- The in-tree `pkg/machine/ocipull/policy.json` contains
+  `insecureAcceptAnything`.
+- No active machine policy install rule exists: the policy copy in
+  `contrib/pkginstaller/Makefile` is commented out, and `rpm/podman.spec` does
+  not install a machine policy or Sigstore trust roots.
+- Verification is enforced only after installers ship a `policy.json` with
+  `sigstoreSigned` rules for `quay.io/podman/machine-os` and bundle the Fulcio
+  CA certificate and Rekor public key.
+
 ## **Objective**
 
-Images from `podman-machine-os` CI are signed. Running `podman machine init` successfully verifies signed images and rejects unsigned or tampered images.
+Target state: images from `podman-machine-os` CI are signed. Once the
+signed-image policy and trust roots described below are rolled out by the
+installers, running `podman machine init` verifies signed images and rejects
+unsigned or tampered images. Until that policy is installed, verification is
+not enforced (see Implementation status).
 
 ## **Detailed Description:**
 
@@ -14,7 +36,7 @@ The standard approach to container image signing is Sigstore Cosign. In CI envir
 
 Keyless signing works by using OIDC tokens instead of managing private keys. This means we do not need to store any keys as a GH Action secret. When our workflow runs, it gets an OIDC token from GitHub. Cosign sends this token to Fulcio (Sigstore's certificate authority), which verifies with GitHub that the request really came from our specific workflow. Fulcio then issues a short-lived certificate. Cosign generates an ephemeral key pair, signs the image, uploads the signature to Rekor (a transparency log), and discards the private key. The signature gets attached to the image in quay.io.
 
-When users run `podman machine init`, Podman pulls the image and its signature. The `containers/image` library verifies the signature using bundled trust roots (Fulcio's CA certificate and Rekor's public key) and checks that it matches our policy, which specifies that only our official release workflow can sign images.
+When users run `podman machine init` and the signed-image policy plus trust roots have been installed, Podman pulls the image and its signature. The `containers/image` library verifies the signature using the bundled trust roots (Fulcio's CA certificate and Rekor's public key) and checks that it matches our policy, which specifies that only our official release workflow can sign images.
 
 In practice, the above solution looks like this:
 
